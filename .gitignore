@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Logs
+*.log
+*.tmp
+
+# Defensive — never commit personal LinkedIn data, even by accident
+profile_cache.json
+profile_cache.*.json
+new_profiles.*.json
+fetcher_state.*.json
+opportunities_*.json
+useful_contacts_*.json
+companies_*.json
+inbox_*.json
+incremental_*.json
+threads_*.json
+network_*.json
+conversations_*.json
+invitations_*.json
+salary_*.json
+ai-conversations/
+data/
+output/
+*.bak
+SHORTLIST.md
+OPPORTUNITIES_TABLE.md
+OPPORTUNITIES_RANKED.md
+OFFERS_*.md
+SALARY_TRENDS.md
+COMPANIES.md
+CONTACTS.md
+FINDINGS.md

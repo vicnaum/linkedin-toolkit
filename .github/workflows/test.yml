@@ -32,17 +32,17 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install package with dev extras
-        run: uv pip install --system -e ".[dev]"
+        run: uv pip install -e ".[dev]"
 
       - name: Run pytest
-        run: pytest tests/ -v
+        run: uv run pytest tests/ -v
 
       - name: Smoke-test the CLI
         run: |
-          lnx --version
-          lnx --help
-          lnx auth status || true   # exits 1 when creds missing — that's expected
-          lnx browser --list
+          uv run lnx --version
+          uv run lnx --help
+          uv run lnx auth status || true   # exits 1 when creds missing — that's expected
+          uv run lnx browser --list
 
   build:
     name: build wheel
@@ -66,7 +66,7 @@ jobs:
 
       - name: Verify wheel contains data files
         run: |
-          uv run python -c "
+          uv run --no-project python -c "
           import zipfile, glob
           wheel = glob.glob('dist/*.whl')[0]
           with zipfile.ZipFile(wheel) as z:

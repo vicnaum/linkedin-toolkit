@@ -1,0 +1,36 @@
+[project]
+name = "linkedin-toolkit"
+version = "0.1.0"
+description = "End-to-end LinkedIn inbox triage and network analysis pipeline. Wraps the Voyager internal API; ships a CLI (`lnx`) and a Claude Code skill."
+authors = [{ name = "Victor Naumik", email = "vicnaum@gmail.com" }]
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+lnx = "lnx.cli:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["lnx"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"lnx/browser" = "lnx/browser"
+"lnx/config" = "lnx/config"
+"lnx/prompts" = "lnx/prompts"
+"lnx/schemas" = "lnx/schemas"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = ["-v", "--strict-markers"]

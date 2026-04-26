@@ -1,83 +1,121 @@
 # linkedin-toolkit
 
-End-to-end pipeline for triaging your LinkedIn inbox and network. Uses LinkedIn's internal Voyager API directly — no public-API limits, no manual scraping. Runs from inside an active Chrome session via Chrome MCP, so cookies are pulled automatically.
+End-to-end pipeline for triaging your LinkedIn inbox and network. Uses LinkedIn's internal Voyager API directly — no public-API limits, no manual scraping. Ships as the `lnx` CLI with a thin Claude Code skill wrapper.
 
 ## What it produces
 
-After a refresh, you get:
+After a refresh:
 
-- **`OPPORTUNITIES_TABLE.md`** — every company that pitched you OR where you have an internal contact, sorted by money tier × prestige × confirmed-open status. Columns: Date, Contact, Status, Company, Salary, Role, What they do, What you'd build.
-- **`SHORTLIST.md`** — curated 30-50 best-fit opportunities, single table sorted by money DESC.
-- **`SALARY_TRENDS.md`** — monthly + quarterly comp distribution, market read.
-- **`COMPANIES.md`** — per-company drilldown: opportunities + internal contacts + research notes.
-- **`CONTACTS.md`** — your useful network connections, sorted by fit score.
-
-## Requirements
-
-- macOS (tested on Darwin)
-- Python 3.10+
-- Chrome with the Chrome MCP extension installed and connected (recommended path)
-  - OR `curl` available + `LINKEDIN_LI_AT` / `LINKEDIN_JSESSIONID` env vars (headless path)
-
-## Quickstart
-
-1. **Install the skill** in Claude Code from this repo (skill-installer or manual symlink to `~/.claude/skills/`).
-2. Open a tab on `linkedin.com` in Chrome — make sure you're logged in.
-3. Ask Claude: *"refresh my LinkedIn data"*.
-
-The pipeline runs phases 1-5 (extract → classify → enrich → score → report) and produces the markdown reports in your data directory.
-
-## Phases
-
-| Phase | What | Time | Inputs |
-|-------|------|------|--------|
-| 1. Extract | Pull invitations, conversations, messages, network connections, member profiles via Voyager API | ~5-90 min depending on incremental cutoff | Chrome MCP session |
-| 2. Classify pitches | LLM sub-agents read each inbox thread and produce structured opportunity records | ~5-15 min | Outputs of phase 1 |
-| 3. Classify connections | LLM sub-agents categorize each network contact (useful peer / internal recruiter / low signal / ...) | ~10-20 min | `profile_cache.json` |
-| 4. Verify careers | Sub-agents check each company's careers page (WebSearch + WebFetch + Chrome fallback) for matching open roles | ~10-20 min | Pitched + contacts companies |
-| 5. Score & report | Dedupe, prestige overrides, composite scoring, generate markdown reports | seconds | All prior outputs |
-
-All phases are idempotent and resumable — re-runs only fetch what's new (14-day TTL on profile cache).
+- **`OPPORTUNITIES_TABLE.md`** — every company that pitched you OR where you have an internal contact, sorted by composite score DESC. Status badges, comp tier, role, gut feel.
+- **`SHORTLIST.md`** — top 50 best-fit opportunities, sorted by max comp DESC. Drops dead/closed companies.
+- **`SALARY_TRENDS.md`** — monthly + quarterly comp distribution.
+- **`COMPANIES.md`** — per-company drilldown: pitches received, internal contacts, careers links.
+- **`CONTACTS.md`** — useful network connections, sorted by fit score DESC.
 
 ## Architecture
 
 Three-layer split:
 
-- **Deterministic Python/JS** — extraction, caching, scoring, dedup, report generation. Same input always produces the same output.
-- **LLM sub-agents** — classification (which is a recruiter? what tier company?), gut-feel verdicts, careers-page parsing. Burned-and-replaced per refresh; not in the critical path of state.
-- **Static config** — `config/tier_overrides.json` (curated prestige list), `config/agencies.json`, `config/scoring.json`, `config/dead_drop.json`. User-editable, version-controlled.
+| Layer | What | Where |
+|-------|------|-------|
+| Deterministic | Voyager API client, scoring, dedup, report generators | `lnx/api/`, `lnx/pipeline/` |
+| LLM-driven | Classify pitches, classify connections, research companies | `lnx/prompts/*.md` (sub-agent templates) |
+| Static config | Curated tier list, agency names, scoring weights, dead-drop list | `lnx/config/*.json` |
 
-Output schemas (in `schemas/`) define the contract between phases.
+The CLI does the deterministic work. The skill (`skills/linkedin-toolkit/SKILL.md`) orchestrates Claude's part — dispatching sub-agents at agent-driven phases, capturing JS snippets for browser-mode fetches.
 
-## What it can also do (write actions)
+## Install
 
-- ⭐ **Star or unstar** any conversation: `POST /voyager/api/voyagerMessagingDashMessengerConversations?action=addCategory|removeCategory`
-- 📨 **Send a plain-text message** to an existing conversation: `POST /voyager/api/voyagerMessagingDashMessengerMessages?action=createMessage`
+Requires Python 3.10+ and `uv`:
 
-Both wrapped in `linkedin_extract.py` as `add_category()`, `remove_category()`, `send_message()`.
+```bash
+uv tool install --from git+https://github.com/vicnaum/linkedin-toolkit lnx
+```
 
-## Honest limitations
+For the Claude Code skill, symlink:
 
-- **Stealth pitches** — recruiter-only, can't be verified without engaging. Toolkit marks them but won't auto-reply.
-- **Sites blocked even by Chrome MCP** — Bitget, Bybit, some Cloudflare-protected ATSes. Manual visit required.
-- **Tier list is curated** — top-tier orgs (Coinbase, Paradigm, etc.) are listed in `config/tier_overrides.json`. You'll want to edit yours; defaults reflect a Solidity/SC engineer's perspective.
-- **Salary parsing is regex-based** — handles `$300k`, `$200-300k`, `up to $500k`, `240-270 PLN/h`, but exotic phrasing slips through.
+```bash
+ln -s ~/github/linkedin-toolkit/skills/linkedin-toolkit ~/.claude/skills/linkedin-toolkit
+```
 
-## Status
+## Auth modes
 
-Working. Currently being refactored from an inlined-bash proof-of-concept into proper modules. Existing capability is documented in `SKILL.md`; `refresh.py` orchestrator and per-phase modules are next.
+| Mode | When | Setup |
+|------|------|-------|
+| **Browser** (default) | Interactive Claude sessions via Chrome MCP | Just log in to linkedin.com in a Chrome MCP tab. The toolkit's JS snippets read `JSESSIONID` from `document.cookie` and the browser attaches `li_at` (HttpOnly) automatically with `credentials: 'include'`. |
+| **Headless** | Cron jobs, CI | Extract `li_at` and `JSESSIONID` from DevTools (F12 → Application → Cookies → linkedin.com), then `lnx auth set --li-at "..." --jsessionid "ajax:..."`. Stored at `~/.config/lnx/credentials.json` (chmod 0600). Or set `LINKEDIN_LI_AT` / `LINKEDIN_JSESSIONID` env vars. |
 
-## Privacy
+`lnx auth status` and `lnx auth test` verify either mode.
 
-This repo contains code only — no LinkedIn data. Your data lives wherever you point the toolkit's `--output` flag (default: cwd).
+## Quickstart
+
+```bash
+# Verify install + auth
+lnx --version
+lnx auth test
+
+# Full pipeline (Claude session walks you through phases 2-4)
+lnx refresh --output ./lnx-data/
+
+# Quick lookups
+lnx fetch invitations --clean
+lnx fetch profile vicnaum
+lnx fetch conversations --category STARRED --with-messages
+
+# Write actions (always confirm)
+lnx star urn:li:msg_conversation:'(2-...)'
+lnx send urn:li:msg_conversation:'(2-...)' "Thanks, will check it out!"
+```
+
+## Pipeline phases
+
+| Phase | What | Driver |
+|-------|------|--------|
+| 1 | Extract — invitations, network, conversations + messages | Python (`lnx refresh --phase=1`) |
+| 2 | Classify recruiter pitches → opportunities | Sub-agents reading `phase2/batch_*/prompt.md` |
+| 3 | Classify network connections → useful contacts | Sub-agents reading `phase3/batch_*/prompt.md` |
+| 4 | Research companies + verify careers pages | Sub-agents (WebSearch + WebFetch + Chrome MCP fallback) |
+| 5 | Dedupe, score, generate reports | Python (`lnx pipeline score`) |
+
+The orchestrator (`lnx refresh`) prints a clear `PHASE N NEEDS AGENTS — M batches prepared` marker when it stops at an LLM-driven phase. Claude dispatches sub-agents per batch, then the user re-runs `lnx refresh --phase=N+1` to continue.
+
+## CLI reference
+
+```bash
+lnx auth status | set | clear | test
+lnx fetch me | invitations | network | conversations | messages | profile
+lnx star <urn>          [--yes]
+lnx unstar <urn>        [--yes]
+lnx send <urn> <text>   [--yes]
+lnx browser <snippet>   prints JS to stdout (for paste-into-javascript_tool)
+lnx browser --list      list available snippets
+lnx refresh --phase=N --since=YYYY-MM-DD --output=DIR --batch-size=N
+lnx pipeline merge <phase> --output=DIR
+lnx pipeline batch <phase> --output=DIR  (re-prepare prompts)
+lnx pipeline score --output=DIR
+lnx pipeline report --output=DIR  (re-generate reports from merged datasets)
+lnx version
+```
 
 ## Reference
 
-- **`SKILL.md`** — what Claude reads when triggered
-- **`references/endpoints.md`** — full Voyager API reference, every endpoint we use, every quirk
-- **`scripts/linkedin_extract.py`** — Python client (read + write)
-- **`scripts/fetch_profile.js`** — browser-side profile helper
-- **`scripts/cache_profiles.js`** — long-running profile cacher with state flushes
+- **`skills/linkedin-toolkit/SKILL.md`** — what Claude reads when triggered
+- **`references/endpoints.md`** — full Voyager API spec, every quirk named (Q-PAGINATION-TRAP, Q-CSRF-EXACT, Q-NORMALIZED-RESOLVE, ...)
+- **`ARCHITECTURE.md`** — for contributors: the three-layer model, how to add a new phase or endpoint
+- **`lnx/api/`** — Voyager client modules
+- **`lnx/pipeline/`** — extract, batch, merge, score, report
+- **`lnx/prompts/`** — sub-agent prompt templates
+- **`lnx/config/`** — tier overrides, agencies, scoring weights, dead-drop list
+- **`lnx/schemas/`** — JSON schemas for pipeline outputs
+- **`tests/`** — 47 deterministic tests (no live API calls)
+
+## Privacy
+
+This repo contains code only — no LinkedIn data. Your data lives wherever you point `--output` (default: `./lnx-data/`). The `.gitignore` proactively excludes the standard output filenames.
+
+## Status
+
+`0.1.0` — working but pre-release. The CLI surface is stable; sub-agent prompts may evolve.
 
 ## License
 

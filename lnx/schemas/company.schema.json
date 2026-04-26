@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vicnaum/linkedin-toolkit/schemas/company.schema.json",
+  "title": "Company",
+  "description": "Researched company record produced by research_companies.md / verify_strict.md",
+  "type": "object",
+  "required": ["company", "tier", "status"],
+  "properties": {
+    "company":           { "type": "string" },
+    "tier":              { "type": "integer", "minimum": 1, "maximum": 5 },
+    "homepage":          { "type": ["string", "null"], "format": "uri" },
+    "careers_url":       { "type": ["string", "null"], "format": "uri" },
+    "what_they_do":      { "type": ["string", "null"] },
+    "what_youd_build":   { "type": ["string", "null"] },
+    "open_roles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "verified"],
+        "properties": {
+          "title":    { "type": "string" },
+          "url":      { "type": ["string", "null"], "format": "uri" },
+          "verified": { "type": "boolean" }
+        }
+      }
+    },
+    "status":            { "enum": ["open_listed", "open_other", "closed", "stealth_or_no_site", "site_blocked", "dead"] },
+    "status_reason":     { "type": ["string", "null"] },
+    "internal_contacts": { "type": "array", "items": { "type": "string" } },
+    "research_sources":  { "type": "array", "items": { "type": "string", "format": "uri" } },
+    "_strict_verified_at": { "type": ["string", "null"], "format": "date-time" },
+    "_chrome_verified_at": { "type": ["string", "null"], "format": "date-time" },
+    "_enriched_at":        { "type": ["string", "null"], "format": "date-time" }
+  }
+}

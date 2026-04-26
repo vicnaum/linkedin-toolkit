@@ -41,3 +41,21 @@ SALARY_TRENDS.md
 COMPANIES.md
 CONTACTS.md
 FINDINGS.md
+
+# uv / pip
+*.egg-info/
+build/
+dist/
+.eggs/
+pip-wheel-metadata/
+
+# pytest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# uv lockfile (we do commit this)
+# uv.lock — kept in repo for reproducibility
+
+# uv venv
+.venv/

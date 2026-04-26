@@ -1,0 +1,49 @@
+{
+  "_doc": "Composite scoring weights for the master ranking. Final score = sum of components below, multiplied by status_multiplier. Adjust weights to tune what bubbles to the top. Reasonable ranges in comments.",
+  "_version": "2026-04",
+
+  "weights": {
+    "prestige": 2.0,
+    "comp": 1.0,
+    "recency": 0.5,
+    "internal_contact": 1.0,
+    "fit_score": 1.0
+  },
+
+  "comp_tiers": {
+    "_doc": "USD base salary minimum maps to a 0..5 tier. Equity/tokens add a flat bonus.",
+    "S": { "min_usd": 250000, "score": 5 },
+    "A": { "min_usd": 200000, "score": 4 },
+    "B": { "min_usd": 150000, "score": 3 },
+    "C": { "min_usd": 100000, "score": 2 },
+    "D": { "min_usd": 0,      "score": 1 },
+    "equity_or_tokens_bonus": 0.5
+  },
+
+  "status_multiplier": {
+    "_doc": "Multiplier applied to base score based on careers-page verification status.",
+    "open_listed":      1.5,
+    "open_other":       1.0,
+    "stealth_or_no_site": 0.7,
+    "site_blocked":     0.6,
+    "closed":           0.3,
+    "dead":             0.0
+  },
+
+  "recency_decay_days": {
+    "_doc": "Linear decay window. Within `fresh_days` -> full recency score; older than `stale_days` -> 0; linear in between.",
+    "fresh_days": 14,
+    "stale_days": 90
+  },
+
+  "internal_contact_bonus_per_match": 0.5,
+
+  "fit_score_normalizer": 10.0,
+
+  "min_score_to_appear": 0.0,
+
+  "shortlist": {
+    "max_entries": 50,
+    "min_score":   3.0
+  }
+}

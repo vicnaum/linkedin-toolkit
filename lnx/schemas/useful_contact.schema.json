@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vicnaum/linkedin-toolkit/schemas/useful_contact.schema.json",
+  "title": "UsefulContact",
+  "description": "Classified network connection produced by classify_connections.md",
+  "type": "object",
+  "required": ["publicId", "name", "category", "fit_score_0_10"],
+  "properties": {
+    "publicId":               { "type": "string" },
+    "name":                   { "type": "string" },
+    "headline":               { "type": ["string", "null"] },
+    "profileUrn":             { "type": ["string", "null"] },
+
+    "category":               { "enum": ["useful_peer", "internal_recruiter", "external_recruiter", "founder", "investor", "dead_lead", "low_signal"] },
+    "current_company":        { "type": ["string", "null"] },
+    "current_title":          { "type": ["string", "null"] },
+    "current_company_tier":   { "type": "integer", "minimum": 1, "maximum": 5 },
+    "internal_at_notable":    { "type": ["string", "null"] },
+    "expertise_tags":         { "type": "array", "items": { "type": "string" } },
+
+    "fit_score_0_10":         { "type": "integer", "minimum": 0, "maximum": 10 },
+    "outbound_pathway":       { "type": ["string", "null"] },
+    "notes":                  { "type": ["string", "null"] }
+  }
+}

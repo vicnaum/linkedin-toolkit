@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vicnaum/linkedin-toolkit/schemas/opportunity.schema.json",
+  "title": "Opportunity",
+  "description": "Structured opportunity record produced by classify_opportunities.md",
+  "type": "object",
+  "required": ["conversation_urn", "person", "opportunity", "score", "messages"],
+  "properties": {
+    "conversation_urn": { "type": "string" },
+    "person": {
+      "type": "object",
+      "required": ["name", "type", "is_internal_hire"],
+      "properties": {
+        "name":             { "type": "string" },
+        "headline":         { "type": ["string", "null"] },
+        "type":             { "enum": ["internal_recruiter", "external_recruiter", "freelance_headhunter", "founder", "engineer", "unknown"] },
+        "employer":         { "type": ["string", "null"] },
+        "is_internal_hire": { "type": "boolean" },
+        "agency":           { "type": ["string", "null"] }
+      }
+    },
+    "opportunity": {
+      "type": "object",
+      "required": ["company"],
+      "properties": {
+        "company":              { "type": "string" },
+        "company_known_score":  { "type": "integer", "minimum": 1, "maximum": 5 },
+        "role_title":           { "type": ["string", "null"] },
+        "role_seniority":       { "enum": ["junior", "mid", "senior", "staff", "principal", "head", "unknown"] },
+        "role_remote":          { "enum": ["remote", "hybrid", "onsite", "unknown"] },
+        "role_location":        { "type": ["string", "null"] },
+        "comp_base_min_usd":    { "type": ["number", "null"] },
+        "comp_base_max_usd":    { "type": ["number", "null"] },
+        "comp_currency":        { "type": ["string", "null"] },
+        "equity_or_tokens":     { "type": "boolean" },
+        "comp_notes":           { "type": ["string", "null"] }
+      }
+    },
+    "score": {
+      "type": "object",
+      "required": ["tier", "fit_score_0_10", "act_now_score_0_10", "gut_feel"],
+      "properties": {
+        "tier":                { "enum": ["S", "A", "B", "C", "D"] },
+        "fit_score_0_10":      { "type": "integer", "minimum": 0, "maximum": 10 },
+        "act_now_score_0_10":  { "type": "integer", "minimum": 0, "maximum": 10 },
+        "gut_feel":            { "type": "string" }
+      }
+    },
+    "messages": {
+      "type": "object",
+      "properties": {
+        "first_at":          { "type": ["integer", "null"] },
+        "last_at":           { "type": ["integer", "null"] },
+        "victor_replied":    { "type": "boolean" },
+        "raw_recruiter_message_excerpt": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

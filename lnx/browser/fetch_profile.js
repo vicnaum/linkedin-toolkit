@@ -4,7 +4,7 @@
  * Self-contained async function. Paste into a logged-in linkedin.com tab via
  * `mcp__claude-in-chrome__javascript_tool` (or the DevTools console) and call:
  *
- *   await fetchLinkedInProfile('noah-farrar-8132073a0')
+ *   await fetchLinkedInProfile('alice-doe-12345')
  *
  * Returns the same normalized dict as the Python `LinkedInClient.fetch_profile`.
  *
@@ -17,8 +17,8 @@
  *       &memberIdentity=<public_id_OR_urn>
  *       &decorationId=com.linkedin.voyager.dash.deco.identity.profile.FullProfileWithEntities-101
  *
- * `memberIdentity` accepts either the `publicIdentifier` (e.g. "noah-farrar-8132073a0")
- * or the bare profile id (e.g. "ACoAAGJGS88B...") — NOT a full urn:li:fsd_profile:... string.
+ * `memberIdentity` accepts either the `publicIdentifier` (e.g. "alice-doe-12345")
+ * or the bare profile id (e.g. "ACoAA<id>") — NOT a full urn:li:fsd_profile:... string.
  */
 
 async function fetchLinkedInProfile(publicIdOrUrn, opts = {}) {

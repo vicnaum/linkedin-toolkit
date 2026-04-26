@@ -29,6 +29,9 @@ network_*.json
 conversations_*.json
 invitations_*.json
 salary_*.json
+phase[1-9]_merged.json
+phase[1-9]/
+lnx-data/
 ai-conversations/
 data/
 output/
@@ -41,6 +44,11 @@ SALARY_TRENDS.md
 COMPANIES.md
 CONTACTS.md
 FINDINGS.md
+
+# Defensive — credentials should never end up in the repo even if a user
+# misconfigures XDG_CONFIG_HOME to point inside the working tree.
+credentials.json
+**/credentials.json
 
 # uv / pip
 *.egg-info/

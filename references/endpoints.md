@@ -82,7 +82,7 @@ No parameters.
     {
       "$type": "com.linkedin.voyager.identity.shared.MiniProfile",
       "publicIdentifier": "vicnaum",
-      "entityUrn": "urn:li:fs_miniProfile:ACoAAAMhz...",
+      "entityUrn": "urn:li:fs_miniProfile:ACoAA<id>",
       "firstName": "Victor",
       "lastName": "Naumik",
       // ...
@@ -96,7 +96,7 @@ No parameters.
 Find the `MiniProfile` in `included[]`. The last URN segment of `entityUrn` is your `profileId`. Build mailbox URN:
 
 ```
-urn:li:fsd_profile:ACoAAAMhz...
+urn:li:fsd_profile:ACoAA<id>
 ```
 
 This URN is required for every messaging GraphQL call (see § 5–9).
@@ -187,8 +187,8 @@ Normalized JSON: `data.*elements` is a list of URN refs; the actual records live
 {
   "data": {
     "*elements": [
-      "urn:li:fsd_connection:(ACoAA...,ACoAB...)",
-      "urn:li:fsd_connection:(ACoAA...,ACoAC...)"
+      "urn:li:fsd_connection:(ACoAA<id>,ACoAB...)",
+      "urn:li:fsd_connection:(ACoAA<id>,ACoAC...)"
     ],
     "paging": { "total": 1842, "start": 0, "count": 40 }
   },
@@ -461,8 +461,8 @@ GET /voyager/api/identity/dash/profiles
 
 ### `memberIdentity` accepts
 
-* The visible public id: `noah-farrar-8132073a0`, `vicnaum`
-* The bare profile id: `ACoAAGJGS88B...` — **only the part after `urn:li:fsd_profile:`**
+* The visible public id: `alice-doe-12345`, `vicnaum`
+* The bare profile id: `ACoAA<id>` — **only the part after `urn:li:fsd_profile:`**
 
 It does **NOT** accept the full `urn:li:fsd_profile:<id>` URN; strip the prefix yourself.
 
@@ -478,13 +478,13 @@ Normalized: `data.*elements[0]` is the URN of the requested Profile, `included[]
 {
   "data": {
     "$type": "com.linkedin.restli.common.CollectionResponse",
-    "*elements": ["urn:li:fsd_profile:ACoAAGJGS88B..."]
+    "*elements": ["urn:li:fsd_profile:ACoAA<id>"]
   },
   "included": [
     {
       "$type": "com.linkedin.voyager.dash.identity.profile.Profile",
-      "entityUrn": "urn:li:fsd_profile:ACoAAGJGS88B...",
-      "publicIdentifier": "noah-farrar-8132073a0",
+      "entityUrn": "urn:li:fsd_profile:ACoAA<id>",
+      "publicIdentifier": "alice-doe-12345",
       "firstName": "Noah",
       "lastName": "Farrar",
       "headline": { "text": "...", "attributes": [] },
@@ -637,7 +637,7 @@ root = (inner.get("messengerConversationsByCategoryQuery")
 ### Q-POSITION-GRAPH-WALK
 
 **Symptom:** Returned profile's experience contains positions from other people.
-**Cause:** A `FullProfileWithEntities-101` response can include `Position` records belonging to other Profiles cited in the response (e.g. when fetching `prjb` returned positions from `vicnaum` and `kpgalligan` too).
+**Cause:** A `FullProfileWithEntities-101` response can include `Position` records belonging to other Profiles cited in the response (e.g. when fetching profile A, the API may also return Profile records for B and C if they're referenced in shared positions / endorsements).
 **Fix:** Walk `Profile.*profilePositionGroups -> CollectionResponse.*elements -> PositionGroup.*profilePositionInPositionGroup -> CollectionResponse.*elements -> Position`. Never globally filter `included[]` by `$type`.
 
 ### Q-MULTIPLE-PROFILES
@@ -648,7 +648,7 @@ root = (inner.get("messengerConversationsByCategoryQuery")
 
 ### Q-MEMBERIDENTITY-NO-FULL-URN
 
-**Symptom:** 400 Bad Request when passing `urn:li:fsd_profile:ACoAAGJGS88B...` as `memberIdentity`.
+**Symptom:** 400 Bad Request when passing `urn:li:fsd_profile:ACoAA<id>` as `memberIdentity`.
 **Cause:** The endpoint accepts only the bare profile ID or the public identifier, not the full URN.
 **Fix:** Strip the `urn:li:fsd_profile:` prefix before substituting.
 
@@ -790,7 +790,7 @@ const r = await fetch('/voyager/api/voyagerMessagingDashMessengerMessages?action
       conversationUrn: 'urn:li:msg_conversation:(...)',
       originToken: crypto.randomUUID()
     },
-    mailboxUrn: 'urn:li:fsd_profile:ACoAAA...',
+    mailboxUrn: 'urn:li:fsd_profile:ACoAA<id>',
     trackingId: Math.random().toString(36).slice(2),
     dedupeByClientGeneratedToken: false
   })
@@ -887,7 +887,7 @@ All return the same normalized profile dict:
 
 ```jsonc
 {
-  "publicId": "noah-farrar-8132073a0",
+  "publicId": "alice-doe-12345",
   "firstName": "Noah",
   "lastName": "Farrar",
   "headline": "Senior Engineer at Foo",

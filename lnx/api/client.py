@@ -36,7 +36,7 @@ class LinkedInClient:
 
     Construct with cookie values from a logged-in browser session:
         client = LinkedInClient(li_at="AQED...", jsessionid="ajax:1234567890",
-                                mailbox_urn="urn:li:fsd_profile:ACoAAA...")
+                                mailbox_urn="urn:li:fsd_profile:ACoAA<id>")
 
     Or use `LinkedInClient.from_env()` to read from env vars / credential file.
     """

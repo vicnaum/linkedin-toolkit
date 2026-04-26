@@ -1,0 +1,84 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: pytest (py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package with dev extras
+        run: uv pip install --system -e ".[dev]"
+
+      - name: Run pytest
+        run: pytest tests/ -v
+
+      - name: Smoke-test the CLI
+        run: |
+          lnx --version
+          lnx --help
+          lnx auth status || true   # exits 1 when creds missing — that's expected
+          lnx browser --list
+
+  build:
+    name: build wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build wheel + sdist
+        run: uv build
+
+      - name: Verify built artifacts
+        run: |
+          ls -la dist/
+          test -f dist/linkedin_toolkit-*.whl
+          test -f dist/linkedin_toolkit-*.tar.gz
+
+      - name: Verify wheel contains data files
+        run: |
+          uv run python -c "
+          import zipfile, glob
+          wheel = glob.glob('dist/*.whl')[0]
+          with zipfile.ZipFile(wheel) as z:
+              names = z.namelist()
+          required = [
+              'lnx/browser/fetch_profile.js',
+              'lnx/browser/cache_profiles.js',
+              'lnx/config/tier_overrides.json',
+              'lnx/prompts/classify_opportunities.md',
+              'lnx/schemas/opportunity.schema.json',
+          ]
+          missing = [r for r in required if r not in names]
+          assert not missing, f'wheel missing data files: {missing}'
+          print(f'wheel ok: {len(names)} files')
+          "

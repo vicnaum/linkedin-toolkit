@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vicnaum/linkedin-toolkit/schemas/profile.schema.json",
+  "title": "Profile",
+  "description": "Normalized profile record produced by lnx.api.normalize.normalize_profile / fetch_profile.js",
+  "type": "object",
+  "required": ["publicId"],
+  "properties": {
+    "publicId":       { "type": ["string", "null"] },
+    "firstName":      { "type": ["string", "null"] },
+    "lastName":       { "type": ["string", "null"] },
+    "headline":       { "type": ["string", "null"] },
+    "location":       { "type": ["string", "null"] },
+    "currentCompany": { "type": ["string", "null"] },
+    "currentTitle":   { "type": ["string", "null"] },
+    "summary":        { "type": ["string", "null"] },
+    "experience": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "company":     { "type": ["string", "null"] },
+          "title":       { "type": ["string", "null"] },
+          "from":        { "type": ["string", "null"] },
+          "to":          { "type": ["string", "null"] },
+          "location":    { "type": ["string", "null"] },
+          "description": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "fetched_at":     { "type": ["string", "integer", "null"] }
+  }
+}

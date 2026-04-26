@@ -248,42 +248,40 @@ There is **no `category:UNREAD`** — see § [Q-NO-UNREAD-CATEGORY](#q-no-unread
 
 ### Response (200)
 
-The root key fluctuates between three values — see § [Q-FLUCTUATING-ROOT-KEY](#q-fluctuating-root-key).
+Three quirks at once: § [Q-DATA-DOUBLE-WRAP](#q-data-double-wrap) (extra `data` layer), § [Q-FLUCTUATING-ROOT-KEY](#q-fluctuating-root-key) (one of three root keys), § [Q-CONVERSATIONS-NORMALIZED](#q-conversations-normalized) (records resolve via `included[]`).
 
 ```jsonc
 {
   "data": {
-    "messengerConversationsByCategoryQuery": {  // OR ...ByCategory OR ...BySyncToken
-      "elements": [
-        {
-          "entityUrn": "urn:li:msg_conversation:(...)",
-          "categories": ["INBOX", "PRIMARY_INBOX"],
-          "read": false,
-          "unreadCount": 3,
-          "lastActivityAt": 1745099000000,
-          "messages": {
-            "elements": [
-              {
-                "entityUrn": "urn:li:msg_message:(...)",
-                "body": { "text": "Hi Victor...", "attributes": [] },
-                "deliveredAt": 1745099000000,
-                "sender": {
-                  "hostIdentityUrn": "urn:li:fsd_profile:...",
-                  "participantType": {
-                    "member": {
-                      "firstName": "Alice", "lastName": "Doe",
-                      "headline": "Recruiter at Foo"
-                    }
-                  }
-                }
-              }
-            ]
-          }
-        }
-      ],
-      "metadata": { "nextCursor": "..." }
+    "data": {                                    // ← § Q-DATA-DOUBLE-WRAP
+      "messengerConversationsByCategoryQuery": { // OR ...ByCategory OR ...BySyncToken
+        "*elements": [                           // ← § Q-CONVERSATIONS-NORMALIZED
+          "urn:li:fsd_messenger_conversation:..."
+        ],
+        "metadata": { "nextCursor": "..." }
+      }
     }
-  }
+  },
+  "included": [
+    {
+      "$type": "com.linkedin.messenger.Conversation",
+      "entityUrn": "urn:li:fsd_messenger_conversation:...",
+      "categories": ["INBOX", "PRIMARY_INBOX"],
+      "read": false,
+      "unreadCount": 3,
+      "lastActivityAt": 1745099000000
+    },
+    {
+      "$type": "com.linkedin.messenger.Message",
+      "entityUrn": "urn:li:msg_message:(...)",
+      "body": { "text": "Hi Victor...", "attributes": [] },
+      "deliveredAt": 1745099000000
+    },
+    {
+      "$type": "com.linkedin.messenger.MessagingParticipant",
+      "...": "..."
+    }
+  ]
 }
 ```
 
@@ -307,14 +305,21 @@ GET /voyager/api/voyagerMessagingGraphQL/graphql
 
 ### Response (200)
 
+Two quirks: § [Q-DATA-DOUBLE-WRAP](#q-data-double-wrap) (extra `data` layer), § [Q-MAILBOX-COUNTS-RENAMED](#q-mailbox-counts-renamed) (root key + CollectionResponse wrapper).
+
 ```jsonc
 {
   "data": {
-    "messengerMailboxCounts": [
-      { "category": "INBOX",   "unreadConversationCount": 7 },
-      { "category": "STARRED", "unreadConversationCount": 0 },
-      { "category": "INMAIL",  "unreadConversationCount": 2 }
-    ]
+    "data": {                                       // ← § Q-DATA-DOUBLE-WRAP
+      "messengerMailboxCountsByMailbox": {          // ← § Q-MAILBOX-COUNTS-RENAMED
+        "$type": "com.linkedin.restli.common.CollectionResponse",
+        "elements": [
+          { "$type": "com.linkedin.messenger.MailboxCount", "category": "INBOX",   "unreadConversationCount": 187 },
+          { "$type": "com.linkedin.messenger.MailboxCount", "category": "ARCHIVE", "unreadConversationCount": 8 },
+          { "$type": "com.linkedin.messenger.MailboxCount", "category": "SPAM",    "unreadConversationCount": 0 }
+        ]
+      }
+    }
   }
 }
 ```
@@ -339,30 +344,27 @@ The `<URN>` value MUST be hand-encoded — see § [Q-VARIABLES-ENCODING](#q-vari
 
 ### Response (200)
 
+Two quirks: § [Q-DATA-DOUBLE-WRAP](#q-data-double-wrap) (extra `data` layer), § [Q-CONVERSATIONS-NORMALIZED](#q-conversations-normalized) (records resolve via `included[]`).
+
 ```jsonc
 {
   "data": {
-    "messengerMessagesBySyncToken": {
-      "elements": [
-        {
-          "entityUrn": "urn:li:msg_message:(...)",
-          "body": { "text": "Hi Victor...", "attributes": [] },
-          "deliveredAt": 1745099000000,
-          "sender": {
-            "hostIdentityUrn": "urn:li:fsd_profile:...",
-            "participantType": {
-              "member": {
-                "firstName": "Alice", "lastName": "Doe",
-                "headline": "Recruiter at Foo"
-              }
-            }
-          },
-          "subject": null
-        }
-      ],
-      "metadata": { "nextCursor": null }
+    "data": {                                       // ← § Q-DATA-DOUBLE-WRAP
+      "messengerMessagesBySyncToken": {
+        "*elements": ["urn:li:msg_message:(...)"],  // ← URN refs
+        "metadata": { "nextCursor": null }
+      }
     }
-  }
+  },
+  "included": [
+    {
+      "$type": "com.linkedin.messenger.Message",
+      "entityUrn": "urn:li:msg_message:(...)",
+      "body": { "text": "Hi Victor...", "attributes": [] },
+      "deliveredAt": 1745099000000,
+      "subject": null
+    }
+  ]
 }
 ```
 
@@ -565,18 +567,20 @@ Each quirk has a stable name (e.g. `Q-PAGINATION-TRAP`) so code comments can ref
 
 **Symptom:** Conversations endpoint returns the same page 1 forever.
 **Cause:** The `lastUpdatedBefore=<ms>` parameter is silently ignored.
-**Fix:** Use `data.<rootKey>.metadata.nextCursor` and pass it back as `nextCursor:` inside `variables`.
+**Fix:** Use `<root>.metadata.nextCursor` (where `<root>` is at `j.data.data.<rootKey>` per § Q-DATA-DOUBLE-WRAP) and pass it back as `nextCursor:` inside `variables`.
 
 ### Q-FLUCTUATING-ROOT-KEY
 
-**Symptom:** `data.messengerConversationsByCategoryQuery` is `undefined`, but conversations clearly exist.
+**Symptom:** `inner.messengerConversationsByCategoryQuery` is `undefined`, but conversations clearly exist.
 **Cause:** The response root key alternates between `messengerConversationsByCategoryQuery`, `messengerConversationsByCategory`, and `messengerConversationsBySyncToken`.
-**Fix:** Probe all three. Pseudo-code:
+**Fix:** Probe all three (after the double-wrap unwrap from § Q-DATA-DOUBLE-WRAP). Pseudo-code:
 
 ```python
-root = (data.get("messengerConversationsByCategoryQuery")
-        or data.get("messengerConversationsByCategory")
-        or data.get("messengerConversationsBySyncToken")
+outer = response.get("data") or {}
+inner = outer.get("data") if isinstance(outer.get("data"), dict) else outer
+root = (inner.get("messengerConversationsByCategoryQuery")
+        or inner.get("messengerConversationsByCategory")
+        or inner.get("messengerConversationsBySyncToken")
         or {})
 ```
 
@@ -654,6 +658,51 @@ root = (data.get("messengerConversationsByCategoryQuery")
 **Cause:** Burst rate exceeded server's per-session threshold.
 **Fix:** **Stop immediately.** Don't retry. Wait 5+ minutes. See § 13 for empirical safe rates.
 
+### Q-DATA-DOUBLE-WRAP
+
+**Symptom:** `j.data.messengerConversationsByCategoryQuery` is undefined; `Object.keys(j.data)` returns `['data']`.
+**Cause:** As of 2026-04, all GraphQL responses (`voyagerMessagingGraphQL/graphql`) carry an extra `data` wrapper. The actual root key lives at `j.data.data.<rootKey>`, not `j.data.<rootKey>`.
+**Fix:** Try the inner layer first, then fall back to the outer for backward-compat.
+
+```python
+outer = response.get("data") or {}
+inner = outer.get("data") if isinstance(outer.get("data"), dict) else outer
+root = inner.get(root_key)
+```
+
+```js
+const inner = (j.data && typeof j.data.data === 'object') ? j.data.data : j.data;
+const root = inner?.messengerConversationsByCategoryQuery;
+```
+
+This is symmetric across `messengerConversations*`, `messengerMessages*`, and `messengerMailboxCounts*` endpoints.
+
+### Q-CONVERSATIONS-NORMALIZED
+
+**Symptom:** Conversations endpoint returns 200 but `root.elements` is missing or empty even though `Conversation` records appear in `included[]`.
+**Cause:** As of 2026-04, the conversations list endpoint moved to LinkedIn's normalized JSON shape (same pattern as connections / invitations). The root now has `*elements` (URN refs); the `Conversation` records themselves live in `included[]` and must be resolved by `entityUrn`.
+**Fix:** Resolve via `included[]`:
+
+```python
+index = {x.get("entityUrn"): x for x in (included or []) if x.get("entityUrn")}
+CONVO_TYPE = "com.linkedin.messenger.Conversation"
+elements = [index[u] for u in root.get("*elements") or []
+            if index.get(u, {}).get("$type") == CONVO_TYPE]
+```
+
+The same applies to `messengerMessages*` (records typed `com.linkedin.messenger.Message`).
+
+### Q-MAILBOX-COUNTS-RENAMED
+
+**Symptom:** `data.messengerMailboxCounts` is undefined; previously-working count probes return nothing.
+**Cause:** As of 2026-04, the mailbox-counts response root key is `messengerMailboxCountsByMailbox` (not `messengerMailboxCounts`). The shape is also wrapped in `CollectionResponse.elements` instead of being a bare array.
+**Fix:** Probe both root keys and dive into `.elements`:
+
+```python
+root = inner.get("messengerMailboxCountsByMailbox") or inner.get("messengerMailboxCounts") or {}
+counts = {e["category"]: e["unreadConversationCount"] for e in root.get("elements") or []}
+```
+
 ---
 
 ## 12. Cookbook (copy-paste snippets)
@@ -677,6 +726,9 @@ console.log(mailboxUrn);
 
 ### Fetch the first page of conversations (browser)
 
+Handles § Q-DATA-DOUBLE-WRAP (extra `data` layer) and § Q-CONVERSATIONS-NORMALIZED
+(records resolve via `included[]`):
+
 ```js
 const csrf = document.cookie.match(/JSESSIONID="?([^";]+)"?/)[1];
 const variables = `(query:(predicateUnions:List((conversationCategoryPredicate:(category:INBOX)))),count:20,mailboxUrn:${encodeURIComponent(mailboxUrn).replace(/\(/g,'%28').replace(/\)/g,'%29')})`;
@@ -685,10 +737,23 @@ const r = await fetch(
   { credentials: 'include', headers: { 'csrf-token': csrf, 'accept': 'application/vnd.linkedin.normalized+json+2.1' } }
 );
 const j = await r.json();
-const root = j.data.messengerConversationsByCategoryQuery
-          || j.data.messengerConversationsByCategory
-          || j.data.messengerConversationsBySyncToken;
-console.log(root.elements.length, 'conversations,', 'next:', root.metadata?.nextCursor);
+
+// § Q-DATA-DOUBLE-WRAP — try inner first, fall back to outer
+const inner = (j.data && typeof j.data.data === 'object') ? j.data.data : j.data;
+
+// § Q-FLUCTUATING-ROOT-KEY
+const root = inner.messengerConversationsByCategoryQuery
+          || inner.messengerConversationsByCategory
+          || inner.messengerConversationsBySyncToken;
+
+// § Q-CONVERSATIONS-NORMALIZED — resolve URN refs via included[]
+const index = Object.fromEntries((j.included || []).filter(x => x.entityUrn).map(x => [x.entityUrn, x]));
+const CONVO_TYPE = 'com.linkedin.messenger.Conversation';
+const conversations = (root['*elements'] || root.elements || [])
+  .map(ref => typeof ref === 'string' ? index[ref] : ref)
+  .filter(c => c && (!c.$type || c.$type === CONVO_TYPE));
+
+console.log(conversations.length, 'conversations,', 'next:', root.metadata?.nextCursor);
 ```
 
 ### Star a conversation (browser)

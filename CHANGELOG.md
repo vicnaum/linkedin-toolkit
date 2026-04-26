@@ -4,6 +4,44 @@ All notable changes to this project will be documented here. Format follows [Kee
 
 ## [Unreleased]
 
+### Fixed (live API drift discovered via smoke test)
+
+LinkedIn changed three messaging-GraphQL response shapes between the
+toolkit's last live test and 2026-04-26. All three are now handled with
+backward-compat fallbacks; legacy responses still parse.
+
+- **§ Q-DATA-DOUBLE-WRAP** (new) — every `voyagerMessagingGraphQL` response
+  now carries an extra `data` wrapper. The actual root key sits at
+  `j.data.data.<key>`, not `j.data.<key>`. `LinkedInClient` now probes
+  inner first, falls back to outer.
+- **§ Q-CONVERSATIONS-NORMALIZED** (new) — the conversations endpoint
+  switched to LinkedIn's normalized JSON shape: `*elements` is now a list
+  of URN refs, and the actual `Conversation` records live in `included[]`
+  filtered by `$type == com.linkedin.messenger.Conversation`. Same change
+  for `messengerMessages*`. Resolver added to
+  `fetch_conversations_by_category` and `fetch_messages_for_conversations`.
+- **§ Q-MAILBOX-COUNTS-RENAMED** (new) — root key is now
+  `messengerMailboxCountsByMailbox` (was `messengerMailboxCounts`); shape
+  is `CollectionResponse.elements[]` instead of a bare array.
+  `fetch_mailbox_counts` rewritten to return a flat
+  `{category: unreadCount}` dict for ergonomics.
+
+Doc updates in `references/endpoints.md` § 5/6/7 (sections), § 11 (named
+quirks), § 12 (cookbook). The conversations cookbook snippet now resolves
+via `included[]` and handles the double-wrap.
+
+7 new tests in `tests/test_live_shape_handling.py` cover the new shapes
+plus the legacy fallbacks (so we won't regress when LinkedIn rolls back,
+either). Total tests: 83 (was 76).
+
+### Fixed (smoke-test bugs)
+
+- **`report.py` case-sensitive lookup** — opportunity `company='ether.fi'`
+  did not resolve to company `company='Ether.fi'` in the report's
+  company_index. Status badge fell back to `—` instead of 🟢 OPEN.
+  Lookup now lowercases both sides; canonical_name still preserves casing
+  for display.
+
 ### Removed (delegated to sub-agents)
 
 - `lnx/pipeline/score.py` — `parse_salary` and the `_SALARY_RE_*` family of

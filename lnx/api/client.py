@@ -241,6 +241,11 @@ class LinkedInClient:
 
         See § Q-PAGINATION-TRAP — must use `nextCursor`, never `lastUpdatedBefore`.
         See § Q-FLUCTUATING-ROOT-KEY — probe all three root key candidates.
+        See § Q-DATA-DOUBLE-WRAP — response is wrapped in an extra `data`
+        layer; the rootKey lives at `j.data.data.<rootKey>`, not
+        `j.data.<rootKey>`. We probe both for backward-compat.
+        See § Q-CONVERSATIONS-NORMALIZED — root has `*elements` (URN refs);
+        Conversation records live in `included[]` filtered by $type.
         """
         if not self.mailbox_urn:
             raise ValueError("mailbox_urn required (set on client or via from_env)")
@@ -259,18 +264,38 @@ class LinkedInClient:
             if not data:
                 break
 
+            # § Q-DATA-DOUBLE-WRAP — try the new j.data.data.<key> shape
+            # first, then fall back to the legacy j.data.<key> shape.
+            outer = data.get("data", {}) or {}
+            inner = outer.get("data") if isinstance(outer.get("data"), dict) else outer
+
             conv_data = None
             for key in ep.CONVERSATION_ROOT_KEYS:
-                candidate = data.get("data", {}).get(key)
-                if candidate and "elements" in candidate:
+                candidate = inner.get(key)
+                if candidate and ("elements" in candidate or "*elements" in candidate):
                     conv_data = candidate
                     break
             if not conv_data:
-                self.log(f"  Page {page}: unexpected keys {list(data.get('data', {}).keys())}")
+                self.log(f"  Page {page}: unexpected keys outer={list(outer.keys())} inner={list(inner.keys())}")
                 break
 
-            elements = conv_data.get("elements") or []
             new_cursor = (conv_data.get("metadata") or {}).get("nextCursor")
+
+            # § Q-CONVERSATIONS-NORMALIZED — prefer normalized resolution
+            # (URN refs in *elements + records in included[]), fall back to
+            # legacy inline `elements` array.
+            elements: list[dict] = []
+            included = data.get("included") or []
+            if "*elements" in conv_data:
+                index = {x.get("entityUrn"): x for x in included if x.get("entityUrn")}
+                CONVO_TYPE = "com.linkedin.messenger.Conversation"
+                for urn_ref in conv_data.get("*elements") or []:
+                    rec = index.get(urn_ref)
+                    if rec and rec.get("$type") == CONVO_TYPE:
+                        elements.append(rec)
+            else:
+                elements = conv_data.get("elements") or []
+
             if not elements:
                 break
 
@@ -316,7 +341,10 @@ class LinkedInClient:
         return [c for c in all_convos if c.get("read") is False or (c.get("unreadCount") or 0) > 0]
 
     def fetch_messages_for_conversations(self, conversations: list[dict]) -> list[dict]:
-        """Inline-attach full message threads to each conversation by entityUrn."""
+        """Inline-attach full message threads to each conversation by entityUrn.
+
+        See § Q-DATA-DOUBLE-WRAP — also probes j.data.data.<key>.
+        """
         self.log(f"\n=== Fetching Messages for {len(conversations)} Conversations ===")
         enriched: list[dict] = []
         for i, conv in enumerate(conversations):
@@ -328,13 +356,28 @@ class LinkedInClient:
             data = self._get_json(ep.messages_url(conversation_urn=entity_urn))
             messages: list[dict] = []
             if data:
+                outer = data.get("data", {}) or {}
+                inner = outer.get("data") if isinstance(outer.get("data"), dict) else outer
                 root = None
                 for key in ep.MESSAGE_ROOT_KEYS:
-                    root = data.get("data", {}).get(key)
+                    root = inner.get(key)
                     if root:
                         break
                 root = root or {}
-                for msg in root.get("elements") or []:
+                # Messages may also be normalized — resolve via included[] if
+                # *elements is present, else fall back to inline elements.
+                msg_records: list[dict] = []
+                included = data.get("included") or []
+                if "*elements" in root:
+                    index = {x.get("entityUrn"): x for x in included if x.get("entityUrn")}
+                    MSG_TYPE = "com.linkedin.messenger.Message"
+                    for urn_ref in root.get("*elements") or []:
+                        rec = index.get(urn_ref)
+                        if rec and rec.get("$type") == MSG_TYPE:
+                            msg_records.append(rec)
+                else:
+                    msg_records = root.get("elements") or []
+                for msg in msg_records:
                     body = fmt(msg.get("body") or {})
                     if isinstance(body, dict):
                         body = body.get("text", "")
@@ -371,10 +414,35 @@ class LinkedInClient:
 
     # ── Mailbox counts ───────────────────────────────────────────
 
-    def fetch_mailbox_counts(self) -> dict | None:
+    def fetch_mailbox_counts(self) -> dict[str, int]:
+        """Fetch unread conversation count per category.
+
+        See § Q-DATA-DOUBLE-WRAP and § Q-MAILBOX-COUNTS-RENAMED — the live
+        2026-04 response wraps in an extra `data` layer and uses the root
+        key `messengerMailboxCountsByMailbox` (not `messengerMailboxCounts`)
+        with a `CollectionResponse.elements` array.
+
+        Returns a flat dict {category: unreadConversationCount}. Empty on
+        error.
+        """
         if not self.mailbox_urn:
             raise ValueError("mailbox_urn required")
-        return self._get_json(ep.mailbox_counts_url(mailbox_urn=self.mailbox_urn))
+        data = self._get_json(ep.mailbox_counts_url(mailbox_urn=self.mailbox_urn))
+        if not data:
+            return {}
+        outer = data.get("data") or {}
+        inner = outer.get("data") if isinstance(outer.get("data"), dict) else outer
+        root = (
+            inner.get("messengerMailboxCountsByMailbox")
+            or inner.get("messengerMailboxCounts")
+            or {}
+        )
+        out: dict[str, int] = {}
+        for el in root.get("elements") or []:
+            cat = el.get("category")
+            if cat:
+                out[cat] = el.get("unreadConversationCount") or 0
+        return out
 
     # ── Mutations ────────────────────────────────────────────────
 

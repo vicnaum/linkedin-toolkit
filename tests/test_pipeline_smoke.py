@@ -85,3 +85,23 @@ def test_dedupe_stable_with_no_overlapping_companies(tmp_path: Path):
     ]
     deduped = score.dedupe_opportunities(opps)
     assert len(deduped) == 2
+
+
+def test_report_status_match_is_case_insensitive(tmp_path: Path):
+    """Regression: opportunity record had company='ether.fi' while company
+    record had 'Ether.fi'. canonical_name preserves casing, so the lookup
+    must be case-insensitive or the status badge falls back to '—'.
+    """
+    opps = [_make_opp(conv_urn="A", company="ether.fi", comp_min=200000, comp_max=250000, fit=8)]
+    companies = [
+        {"company": "Ether.fi", "tier": 3, "status": "open_listed",
+         "homepage": "https://ether.fi", "what_they_do": "Restaking.",
+         "what_youd_build": "Vaults."},
+    ]
+    score.apply_prestige_tier(opps[0])
+    deduped = score.dedupe_opportunities(opps)
+    paths = report.write_all(opportunities=deduped, companies=companies, contacts=[], output=tmp_path)
+    table = paths["opportunities_table"].read_text()
+    # The status badge should resolve to the open-listed glyph, not the
+    # fallback "—" we'd see if the index lookup missed.
+    assert "OPEN" in table

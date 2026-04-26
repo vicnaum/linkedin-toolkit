@@ -62,17 +62,19 @@ def write_opportunities_table(
     output: Path,
 ) -> Path:
     """Write OPPORTUNITIES_TABLE.md sorted by composite score DESC."""
-    company_index = {scoring.canonical_name(c.get("company") or ""): c for c in companies}
+    # § canonical_name preserves casing; lowercase the lookup key so
+    # "Ether.fi" (company record) and "ether.fi" (opportunity record) match.
+    company_index = {scoring.canonical_name(c.get("company") or "").lower(): c for c in companies}
     contacts = contacts or []
     contacts_by_company: dict[str, list[dict]] = defaultdict(list)
     for ct in contacts:
-        comp = scoring.canonical_name(ct.get("current_company") or "")
+        comp = scoring.canonical_name(ct.get("current_company") or "").lower()
         if comp:
             contacts_by_company[comp].append(ct)
 
     rows = []
     for opp in opportunities:
-        canon = scoring.canonical_name((opp.get("opportunity") or {}).get("company") or "")
+        canon = scoring.canonical_name((opp.get("opportunity") or {}).get("company") or "").lower()
         co = company_index.get(canon, {})
         status = co.get("status") or "stealth_or_no_site"
         internal = len(contacts_by_company.get(canon, []))
@@ -135,17 +137,19 @@ def write_shortlist(
     max_n = s_cfg["shortlist"]["max_entries"]
     min_score = s_cfg["shortlist"]["min_score"]
 
-    company_index = {scoring.canonical_name(c.get("company") or ""): c for c in companies}
+    # § canonical_name preserves casing; lowercase the lookup key so
+    # "Ether.fi" (company record) and "ether.fi" (opportunity record) match.
+    company_index = {scoring.canonical_name(c.get("company") or "").lower(): c for c in companies}
     contacts = contacts or []
     contacts_by_company: dict[str, list[dict]] = defaultdict(list)
     for ct in contacts:
-        comp = scoring.canonical_name(ct.get("current_company") or "")
+        comp = scoring.canonical_name(ct.get("current_company") or "").lower()
         if comp:
             contacts_by_company[comp].append(ct)
 
     rows = []
     for opp in opportunities:
-        canon = scoring.canonical_name((opp.get("opportunity") or {}).get("company") or "")
+        canon = scoring.canonical_name((opp.get("opportunity") or {}).get("company") or "").lower()
         co = company_index.get(canon, {})
         status = co.get("status") or "stealth_or_no_site"
         if status in ("dead", "closed"):
@@ -272,19 +276,19 @@ def write_companies(
     contacts = contacts or []
     opps_by_company: dict[str, list[dict]] = defaultdict(list)
     for opp in opportunities:
-        canon = scoring.canonical_name((opp.get("opportunity") or {}).get("company") or "")
+        canon = scoring.canonical_name((opp.get("opportunity") or {}).get("company") or "").lower()
         if canon:
             opps_by_company[canon].append(opp)
 
     contacts_by_company: dict[str, list[dict]] = defaultdict(list)
     for ct in contacts:
-        canon = scoring.canonical_name(ct.get("current_company") or "")
+        canon = scoring.canonical_name(ct.get("current_company") or "").lower()
         if canon:
             contacts_by_company[canon].append(ct)
 
     lines = ["# Companies", ""]
     for co in sorted(companies, key=lambda c: -(c.get("tier") or 0)):
-        canon = scoring.canonical_name(co.get("company") or "")
+        canon = scoring.canonical_name(co.get("company") or "").lower()
         if not canon:
             continue
         opps = opps_by_company.get(canon, [])

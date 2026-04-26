@@ -4,6 +4,37 @@ All notable changes to this project will be documented here. Format follows [Kee
 
 ## [Unreleased]
 
+### Removed (delegated to sub-agents)
+
+- `lnx/pipeline/score.py` — `parse_salary` and the `_SALARY_RE_*` family of
+  regexes. Salary extraction is now the Phase 2 sub-agent's responsibility
+  (it reads the recruiter's message text directly and emits structured
+  `comp_base_min_usd` / `comp_base_max_usd` / `comp_currency` /
+  `equity_or_tokens` fields per `lnx/prompts/classify_opportunities.md`).
+- `lnx/pipeline/score.py` — `_ALIASES` table (60+ hand-curated company-name
+  variants). Aggressive aliasing (Sui→Mysten Labs, etc.) is the agent's
+  job; `canonical_name` now does only mechanical normalization (legal-suffix
+  strip, generic parenthetical strip, unicode-dash strip, whitespace
+  collapse). Cosmetic-only differences ("Foo Labs" vs "Foo Inc") still
+  collapse in dedup; brand-judgment cases stay distinct unless the agent
+  canonicalized them upstream.
+- `lnx/api/client.py` — `SALARY_PATTERN` and `extract_salary_mentions`
+  method. Dead code from the legacy `--only salary` PoC mode.
+
+### Fixed
+
+- `lnx/pipeline/batch.py` — `write_batches` now removes the phase
+  directory before writing. Previously, re-running phase 2 with fewer
+  items left orphan `batch_NNN/output.json` from the larger prior run,
+  which `merge_phase` then included in the merged dataset. New tests
+  in `tests/test_batch.py` cover the rerun + empty-input paths.
+- `lnx/pipeline/score.py` — `_NAME_NOISE` regex was anchored too tightly;
+  `(formerly Bar)` was not actually being stripped. Pattern now uses
+  `[^)]*` for the noise content, which matches `(formerly X)`,
+  `(aka X)`, `(the X)` correctly.
+
+
+
 ## [0.1.0] — 2026-04-26
 
 Initial release. End-to-end pipeline for LinkedIn inbox triage.

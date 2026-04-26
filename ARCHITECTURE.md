@@ -111,7 +111,7 @@ phase2_merged.json (opportunities)   phase3_merged.json (useful contacts)
 
 ## How to add a curated company tier
 
-Edit `lnx/config/tier_overrides.json`. The match is case-insensitive on the canonical name (after `lnx/pipeline/score.py:canonical_name()` normalization). If the company has aliases ("Mysten Labs (Sui)", "Mysten Labs", "Sui"), add them to `_ALIASES` in `score.py` so they collapse to the canonical name first.
+Edit `lnx/config/tier_overrides.json`. The match is case-insensitive on the canonical name (after `lnx/pipeline/score.py:canonical_name()` normalization, which strips legal suffixes and parentheticals — `"Foo Inc"`, `"Foo Labs"`, `"Foo (formerly Bar)"` all collapse to `"Foo"`). For variants the mechanical normalizer doesn't catch (e.g. `"Sui"` vs `"Mysten Labs"`), trust the Phase 2 sub-agent — `lnx/prompts/classify_opportunities.md` instructs it to canonicalize variants per the prompt's "merge variants" rule. The toolkit does NOT keep a hand-curated alias table any more; that belongs to the agent.
 
 ## Testing philosophy
 

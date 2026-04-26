@@ -13,6 +13,7 @@ Convention:
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Iterable
 
@@ -37,13 +38,25 @@ def write_batches(
 
     Returns the list of prompt files written (one per batch).
     The agent populates `output.json` next to each prompt.
+
+    Stale batches from a prior larger run of the same phase are removed
+    before writing — otherwise `merge_phase` would later glob orphaned
+    `batch_NNN/output.json` files and inflate the merged dataset.
     """
     if not items:
+        # Empty input still cleans the phase dir so a prior populated run
+        # can't poison the next merge.
+        phase_dir = output / f"phase{phase}"
+        if phase_dir.exists():
+            shutil.rmtree(phase_dir)
         return []
+
     template_text = load_template(template)
     profile_blob = json.dumps(victor_profile or {}, indent=2, ensure_ascii=False)
 
     phase_dir = output / f"phase{phase}"
+    if phase_dir.exists():
+        shutil.rmtree(phase_dir)
     phase_dir.mkdir(parents=True, exist_ok=True)
 
     written: list[Path] = []

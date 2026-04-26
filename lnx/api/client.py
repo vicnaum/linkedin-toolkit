@@ -9,7 +9,6 @@ See `references/endpoints.md` for the canonical API spec and named quirks.
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import time
 import uuid
@@ -437,33 +436,8 @@ class LinkedInClient:
             time.sleep(sleep_after)
         return result
 
-    # ── Salary extraction ────────────────────────────────────────
-    # NOTE: Likely to move to lnx/pipeline/score.py in a later commit; lives
-    # here for now to preserve the 0.1.0 behavior.
-
-    SALARY_PATTERN = re.compile(
-        r"(\$[\d,.]+[kK]?"
-        r"|\d+[kK]\s*/\s*(?:year|yr|month|mo|annum)"
-        r"|[\d,.]+\s*(?:USD|EUR|PLN|GBP)"
-        r"|\d+[,.]?\d*\s*(?:PLN|USD|EUR)/[hH]"
-        r"|(?:salary|compensation|comp|rate|package|TC|total comp|base salary|base pay)[\s:]*[\$€]?[\d,.]+[kK]?"
-        r"|(?:upto|up to|from)\s*[\$€]?[\d,.]+[kK]?)",
-        re.IGNORECASE,
-    )
-
-    def extract_salary_mentions(self, conversations: list[dict]) -> list[dict]:
-        self.log("=== Extracting Salary Mentions ===")
-        findings = []
-        for conv in conversations:
-            for msg in conv.get("messages", []):
-                body = msg.get("body", "") or ""
-                matches = self.SALARY_PATTERN.findall(body)
-                if matches:
-                    findings.append({
-                        "conversationUrn": conv.get("conversationUrn") or conv.get("entityUrn"),
-                        "matches": matches,
-                        "snippet": body[:200].replace("\n", " "),
-                        "deliveredAt": msg.get("deliveredAt", 0),
-                    })
-        self.log(f"  Found {len(findings)} salary-mention messages")
-        return findings
+    # NOTE: salary extraction was previously a regex method on this class
+    # (`SALARY_PATTERN` / `extract_salary_mentions`). It moved to the Phase 2
+    # sub-agent — see `lnx/prompts/classify_opportunities.md`. The agent reads
+    # message text directly and emits structured comp_base_min_usd /
+    # comp_base_max_usd / comp_currency / equity_or_tokens fields; no regex.

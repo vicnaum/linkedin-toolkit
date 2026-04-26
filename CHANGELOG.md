@@ -52,7 +52,7 @@ Initial release. End-to-end pipeline for LinkedIn inbox triage.
 - `lnx/refresh.py` — orchestrator. Runs deterministic phases inline; prints `PHASE N NEEDS AGENTS` markers and prepares per-batch inputs+prompts at agent-driven phases.
 - `references/endpoints.md` — canonical Voyager API spec with named quirks catalog (Q-CSRF-EXACT, Q-PAGINATION-TRAP, Q-NORMALIZED-RESOLVE, Q-VARIABLES-ENCODING, Q-FLUCTUATING-ROOT-KEY, Q-MEMBERIDENTITY-NO-FULL-URN, Q-MULTIPLE-PROFILES, Q-POSITION-GRAPH-WALK, Q-DATA-ELEMENTS-NESTED, Q-NO-UNREAD-CATEGORY, Q-503-WARMUP, Q-ATTRIBUTED-TEXT, Q-PROFILE-403-PER-PROFILE, Q-RATE-LIMIT-429, Q-SDK-BUSINESS-LOGIC, Q-HTTPONLY-LI-AT) + cookbook section with copy-paste JS/Python snippets.
 - `skills/linkedin-toolkit/SKILL.md` — Claude Code skill wrapper.
-- 47 pytest tests covering the deterministic surface (AttributedText unwrap, URL builders, normalized JSON resolver, target_profile, walk_positions, canonical_name, parse_salary, apply_prestige_tier, composite_score, dedupe_opportunities, full Phase 5 round-trip).
+- 75 pytest tests covering the deterministic surface (AttributedText unwrap, URL builders, normalized JSON resolver, target_profile, walk_positions, canonical_name, apply_prestige_tier, composite_score, dedupe_opportunities, batch rerun cleanup, schema validation, report formatters, full Phase 5 round-trip).
 
 ### Schemas
 

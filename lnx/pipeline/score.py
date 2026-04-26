@@ -72,9 +72,13 @@ def canonical_name(name: str) -> str:
     Examples:
         "Foo Inc."             -> "Foo"
         "Foo (formerly Bar)"   -> "Foo"
-        "Mysten—Labs"          -> "MystenLabs"    (em-dash stripped)
+        "Foo—Bar"              -> "FooBar"        (em-dash stripped)
         "ether.fi"             -> "ether.fi"      (dots preserved)
         "Random Startup"       -> "Random Startup"
+
+    Note: order matters. _LEGAL_SUFFIXES runs before _PUNCT, so
+    "Mysten—Labs" becomes "Mysten" (the trailing 'Labs' is stripped as a
+    legal suffix), not "MystenLabs".
     """
     if not name:
         return ""

@@ -51,9 +51,13 @@ def test_canonical_preserves_input_casing():
 
 def test_canonical_handles_unicode_dashes():
     """Em-dash (U+2014) and en-dash (U+2013) shouldn't survive into the dedup key."""
-    # _PUNCT strips the dash; whitespace collapses runs, so "Mysten—Labs" -> "MystenLabs"
-    assert "—" not in canonical_name("Mysten—Labs")
+    # _PUNCT strips the dash; whitespace collapses any resulting runs.
+    # ("Mysten—Labs" actually becomes "Mysten" — the trailing 'Labs' is
+    # stripped as a legal suffix BEFORE _PUNCT runs. We assert the weaker
+    # but more useful invariant: no dash characters survive.)
+    assert "—" not in canonical_name("Foo—Bar")
     assert "–" not in canonical_name("Foo–Bar")
+    assert "—" not in canonical_name("Mysten—Labs")
 
 
 # ── apply_prestige_tier ────────────────────────────────────────

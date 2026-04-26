@@ -74,6 +74,24 @@ def test_parse_salary_returns_none_when_unrecognized():
     assert lo is None and hi is None and cur is None
 
 
+def test_parse_salary_rejects_low_dollar_no_context():
+    """A bare '$50' with no context is noise (Amazon gift card, etc.), not a salary."""
+    lo, hi, cur = parse_salary("Sign up and get a $50 amazon gift card")
+    assert lo is None and hi is None
+
+
+def test_parse_salary_accepts_low_dollar_with_keyword():
+    """If a salary keyword sits nearby, even a low number passes (rare but possible)."""
+    lo, hi, cur = parse_salary("Hourly rate is $50")
+    assert lo == 50 and hi == 50 and cur == "USD"
+
+
+def test_parse_salary_keeps_k_suffix_under_floor():
+    """A 'k' suffix is a strong signal — accept regardless of floor."""
+    lo, hi, cur = parse_salary("Comp ~$25k for a 6-month contract")
+    assert lo == 25000 and hi == 25000 and cur == "USD"
+
+
 # ── apply_prestige_tier ────────────────────────────────────────
 
 def test_prestige_overrides_low_score():
@@ -93,6 +111,61 @@ def test_prestige_no_op_for_unknowns():
     rec = {"opportunity": {"company": "TotallyUnknownStartup", "company_known_score": 1}}
     apply_prestige_tier(rec)
     assert rec["opportunity"]["company_known_score"] == 1
+
+
+def test_prestige_applies_to_contact_record():
+    """Contact records use `current_company` (not `opportunity.company`)."""
+    rec = {
+        "publicId": "alice",
+        "name": "Alice",
+        "current_company": "Coinbase",
+        "current_company_tier": 0,
+        "category": "useful_peer",
+        "fit_score_0_10": 9,
+    }
+    apply_prestige_tier(rec)
+    assert rec["current_company_tier"] == 5
+
+
+def test_prestige_applies_to_company_record():
+    """Company records use top-level `company` + `tier`."""
+    rec = {
+        "company": "Paradigm",
+        "tier": 1,
+        "status": "open_listed",
+    }
+    apply_prestige_tier(rec)
+    assert rec["tier"] == 5
+
+
+def test_prestige_contact_alias_collapse():
+    """Aliases work for contact records too — 'mysten' → 'Mysten Labs' → tier 5."""
+    rec = {
+        "publicId": "bob",
+        "current_company": "mysten",
+        "current_company_tier": 0,
+        "fit_score_0_10": 7,
+    }
+    apply_prestige_tier(rec)
+    assert rec["current_company_tier"] == 5
+
+
+def test_tier_overrides_no_cross_tier_duplicates():
+    """The curated list has had Wintermute (TIER_4 + TIER_2) and Lido (TIER_5 + TIER_3)
+    duplicates in the past. This test guards against re-introducing them.
+
+    Within-tier alias duplicates are allowed (e.g. 'ether.fi' + 'Ether.fi'
+    both in TIER_3) — those are intentional case-sensitive variants since
+    the matcher is case-insensitive but the source list is not normalized.
+    """
+    overrides = config.tier_overrides()
+    seen: dict[str, str] = {}
+    for tier_name in ("TIER_5", "TIER_4", "TIER_3", "TIER_2", "TIER_1"):
+        # Dedup within the tier first — alias variants are fine here.
+        local = {e.lower() for e in overrides.get(tier_name, [])}
+        for lc in local:
+            assert lc not in seen, f"'{lc}' is in both {seen[lc]} and {tier_name}"
+            seen[lc] = tier_name
 
 
 # ── composite_score ────────────────────────────────────────────

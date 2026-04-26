@@ -117,6 +117,16 @@ def cmd_fetch_conversations(args):
     return 0
 
 
+def cmd_fetch_unread(args):
+    c = _client()
+    raw = c.fetch_unread(max_results=args.max)
+    if args.with_messages:
+        raw = c.fetch_messages_for_conversations(raw)
+    payload = [c.clean_conversation(x) for x in raw] if args.clean else raw
+    _write_or_print(args, payload)
+    return 0
+
+
 def cmd_fetch_messages(args):
     c = _client()
     raw = c.fetch_messages_for_conversations([{"entityUrn": args.urn}])
@@ -325,6 +335,13 @@ def build_parser() -> argparse.ArgumentParser:
                     help="also fetch full message thread for each conversation")
     fc.add_argument("--clean", action="store_true", help="emit trimmed objects")
     fc.set_defaults(func=cmd_fetch_conversations)
+
+    fu = f_sub.add_parser("unread", help="conversations with read=False or unreadCount>0 (filtered client-side; § Q-NO-UNREAD-CATEGORY)")
+    fu.add_argument("--output", "-o")
+    fu.add_argument("--max", type=int, default=1000)
+    fu.add_argument("--with-messages", action="store_true")
+    fu.add_argument("--clean", action="store_true")
+    fu.set_defaults(func=cmd_fetch_unread)
 
     fm = f_sub.add_parser("messages", help="full thread for a single conversation URN")
     fm.add_argument("urn", help="conversation URN, e.g. urn:li:msg_conversation:(2-...)")

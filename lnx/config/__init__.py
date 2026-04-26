@@ -1,14 +1,35 @@
 """Static configuration loaded from JSON files.
 
-All config is JSON so the user can edit any of it without touching code:
+All config is JSON so the user can edit any of it without touching code.
 
-    lnx/config/tier_overrides.json   — curated prestige tiers (TIER_5..TIER_1)
-    lnx/config/agencies.json         — known recruiting agency names
-    lnx/config/scoring.json          — composite-score weights
-    lnx/config/dead_drop.json        — companies to always exclude
+    lnx/config/tier_overrides.json
+        Curated prestige tiers. Top-level shape:
+          {
+            "_doc": "...", "_version": "...",
+            "TIER_5": [<company_name>, ...],   # top-of-market
+            "TIER_4": [...],
+            "TIER_3": [...],
+            "TIER_2": [...],
+            "TIER_1": []
+          }
+        Match is case-insensitive on canonical company name.
 
-Use `from lnx.config import load_config` to read them. Each function returns
-a fresh dict — mutate freely.
+    lnx/config/agencies.json
+        Plain array of recruiting-agency substrings. Substring match
+        (case-insensitive) on a recruiter's currentCompany / headline
+        determines internal vs external classification.
+
+    lnx/config/scoring.json
+        Composite-score weights, comp-tier thresholds, status multipliers,
+        recency decay window, shortlist cutoffs. See the file for the full
+        schema; each section has a `_doc` key.
+
+    lnx/config/dead_drop.json
+        Plain array of confirmed-defunct company names to always exclude.
+
+Use `from lnx.config import load_all` to read them all, or the per-config
+functions (`tier_overrides()`, `agencies()`, `scoring()`, `dead_drop()`).
+Each call re-reads the file (cheap; JSON is small).
 """
 
 from __future__ import annotations

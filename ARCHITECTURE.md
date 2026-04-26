@@ -134,3 +134,25 @@ The toolkit handles two kinds of credentials:
 The browser-mode workflows never need either value: `credentials: 'include'` attaches `li_at` automatically, and `JSESSIONID` is read fresh from `document.cookie` per call.
 
 The CLI never logs credential values. `lnx auth status` prints sanitized presence flags only.
+
+### Known limitation: cookies in `curl` argv
+
+`LinkedInClient._curl` (`lnx/api/client.py`) builds the curl command by passing
+the cookie jar as the `-b` argument (`-b 'li_at=...; JSESSIONID="..."'`). On
+multi-user systems anyone can read the full argv via `ps -ef` for the duration
+of the request — both cookies are exposed.
+
+For solo-laptop and single-user-VM deployments this is acceptable (the only
+process owner is you). For shared hosts it is a credential leak; treat the
+toolkit as not yet hardened for that scenario.
+
+Mitigations to consider if this matters:
+- Switch to `curl -K /dev/stdin` and pipe the cookie config in via stdin (curl
+  reads it before fork+exec, so it never lands in argv).
+- Replace the curl subprocess with `urllib.request` or `requests` (pure-Python
+  request, no subprocess at all).
+
+Both options change the TLS fingerprint relative to system curl, which was the
+original reason for the subprocess approach (`requests` once tripped LinkedIn's
+edge in our testing). If a future LinkedIn change makes that no longer matter,
+swapping in `requests` is the simplest fix.

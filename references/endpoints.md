@@ -747,14 +747,37 @@ for convo in client.iter_conversations(category="INBOX"):
 print(f"{len(seen)} new conversations")
 ```
 
-### Cache profiles with resume (Python)
+### Cache many profiles with resume (browser)
+
+The Python client only fetches one profile at a time (see `LinkedInClient.fetch_profile`).
+For long-running batch caches with state flushes and rate-limit halt, use the
+browser snippet — it's the canonical path:
+
+```bash
+# Print the JS to stdout, then paste into Chrome MCP javascript_tool
+# (against a logged-in linkedin.com tab):
+lnx browser cache_profiles
+```
+
+The snippet (`lnx/browser/cache_profiles.js`) accepts a list of public IDs,
+respects an existing slim cache, paces at 0.6–1.0 s per fetch with jitter,
+flushes state every 50 profiles, and halts on 429 or 5+ consecutive 403s.
+Call signature inside the tab:
+
+```js
+await cacheProfiles({
+  ids: ["alice-doe-12345", "bob-smith-67890"],
+  slimCache: window.existingCache || {},   // optional
+  options: { delayMs: 800, flushEvery: 50 },
+});
+```
+
+For one-off Python fetches:
 
 ```python
 from lnx.api import LinkedInClient
 client = LinkedInClient.from_env()
-ids = ["alice-doe-12345", "bob-smith-67890"]
-cache = client.cache_profiles(ids, ttl_days=14, output="profile_cache.json")
-print(f"{len(cache)} profiles in cache")
+prof = client.fetch_profile("alice-doe-12345")  # 0.6 s sleep built in
 ```
 
 ---

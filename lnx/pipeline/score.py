@@ -12,6 +12,7 @@ Public surface:
 
 from __future__ import annotations
 
+import copy
 import re
 import time
 from dataclasses import dataclass
@@ -147,6 +148,25 @@ def _to_usd(amount: float, k: bool) -> float:
     return amount * 1000.0 if k else amount
 
 
+# Below this floor, a parsed salary is almost certainly noise (e.g. "$50" is
+# a coupon, "$5" is a typo). We require either a `k`/`K` suffix, a contextual
+# keyword nearby (salary, comp, package, base, ...), or a USD value above the
+# floor before accepting a bare-number match.
+_SALARY_MIN_USD = 30000
+
+_SALARY_CONTEXT_KEYWORDS = re.compile(
+    r"(?:salary|compensation|comp|package|TC|total\s*comp|base|rate|pay|annum|year(?:ly)?|/yr|/year)",
+    re.IGNORECASE,
+)
+
+
+def _has_context(text: str, match_start: int, match_end: int, window: int = 40) -> bool:
+    """True if a salary-related keyword sits within `window` chars of the match."""
+    lo = max(0, match_start - window)
+    hi = min(len(text), match_end + window)
+    return bool(_SALARY_CONTEXT_KEYWORDS.search(text[lo:hi]))
+
+
 def parse_salary(text: str) -> tuple[float | None, float | None, str | None]:
     """Best-effort salary extraction from free-text recruiter messages.
 
@@ -154,6 +174,11 @@ def parse_salary(text: str) -> tuple[float | None, float | None, str | None]:
     for hourly Polish-zloty rates (converted via a coarse 250 PLN/hr ≈ 130k/yr
     heuristic — not authoritative). Returns (None, None, None) when nothing
     matches.
+
+    Implements a noise floor (`_SALARY_MIN_USD`): a bare dollar amount under
+    the floor is rejected unless a `k`/`K` suffix or a salary keyword sits
+    nearby. Without this, stray amounts ("$50 amazon gift card") parse as
+    salaries.
     """
     if not text:
         return None, None, None
@@ -167,14 +192,18 @@ def parse_salary(text: str) -> tuple[float | None, float | None, str | None]:
         # are obviously suffix-less small numbers (like "200-300"), assume k.
         lo_k = bool(m.group(2)) or lo < 1000
         hi_k = bool(m.group(4)) or hi < 1000
-        return _to_usd(lo, lo_k), _to_usd(hi, hi_k), "USD"
+        lo_usd, hi_usd = _to_usd(lo, lo_k), _to_usd(hi, hi_k)
+        if hi_usd >= _SALARY_MIN_USD or _has_context(text, m.start(), m.end()):
+            return lo_usd, hi_usd, "USD"
 
     # Single dollar amount: "$300k" / "up to $500k"
     m = _SALARY_RE_DOLLAR_SINGLE.search(text)
     if m:
         amt = float(m.group(1).replace(",", ""))
-        usd = _to_usd(amt, bool(m.group(2)))
-        return usd, usd, "USD"
+        has_k = bool(m.group(2))
+        usd = _to_usd(amt, has_k)
+        if has_k or usd >= _SALARY_MIN_USD or _has_context(text, m.start(), m.end()):
+            return usd, usd, "USD"
 
     # Bare 'k' suffix without dollar sign: "240k", "400k base"
     m = _SALARY_RE_K_BARE.search(text)
@@ -205,7 +234,16 @@ def apply_prestige_tier(record: dict, *, tier_overrides: dict | None = None) -> 
     Lower tiers only override if the agent gave 0 / null.
     """
     overrides = tier_overrides or config.tier_overrides()
-    company = canonical_name((record.get("opportunity") or {}).get("company") or record.get("company") or "")
+    # Pull the company name from whichever shape the record uses:
+    #   opportunity records  -> opportunity.company
+    #   contact records      -> current_company
+    #   company records      -> company
+    company = canonical_name(
+        (record.get("opportunity") or {}).get("company")
+        or record.get("current_company")
+        or record.get("company")
+        or ""
+    )
     if not company:
         return record
 
@@ -353,7 +391,7 @@ def dedupe_opportunities(records: list[dict]) -> list[dict]:
             continue
         # Pick the record with highest fit_score as the base
         recs.sort(key=lambda r: ((r.get("score") or {}).get("fit_score_0_10") or 0), reverse=True)
-        base = json_loads_clone(recs[0])
+        base = copy.deepcopy(recs[0])
         opp = base.setdefault("opportunity", {})
 
         for r in recs[1:]:
@@ -392,9 +430,3 @@ def dedupe_opportunities(records: list[dict]) -> list[dict]:
     return merged + untagged
 
 
-def json_loads_clone(obj):
-    """Deep copy via JSON round-trip (avoids dependency on copy.deepcopy semantics
-    on dicts that contain non-JSON-safe values; our pipeline objects are always
-    JSON-safe by construction)."""
-    import json
-    return json.loads(json.dumps(obj))

@@ -1,5 +1,4 @@
 [
-  "_doc: case-insensitive substring match on the recruiter's currentCompany or headline. If the substring matches, the recruiter is treated as external (agency) rather than internal hire. Edit freely.",
   "Plexus",
   "Plexus Resource Solutions",
   "Recrypto",

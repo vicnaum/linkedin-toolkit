@@ -56,3 +56,6 @@ htmlcov/
 
 # uv lockfile (we do commit this)
 # uv.lock — kept in repo for reproducibility
+
+# uv venv
+.venv/

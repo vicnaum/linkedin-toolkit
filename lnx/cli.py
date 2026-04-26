@@ -177,20 +177,85 @@ def cmd_browser(args):
     return 0
 
 
-# ── refresh (placeholder) ────────────────────────────────────────
+# ── refresh ──────────────────────────────────────────────────────
 
 def cmd_refresh(args):
-    print(
-        "lnx refresh is a placeholder pending the pipeline modules. "
-        "For now, drive phases manually:\n"
-        "  1. lnx fetch invitations --output invitations.json\n"
-        "  2. lnx fetch network --output network.json\n"
-        "  3. lnx fetch conversations --with-messages --output convos.json\n"
-        "  4. (run sub-agent classification)\n"
-        "  5. lnx pipeline score && lnx pipeline report\n",
-        file=sys.stderr,
+    from lnx import refresh
+    argv = []
+    if args.phase:
+        argv += ["--phase", args.phase]
+    if args.since:
+        argv += ["--since", args.since]
+    if args.output:
+        argv += ["--output", args.output]
+    if args.no_enrich:
+        argv += ["--no-enrich"]
+    if args.batch_size:
+        argv += ["--batch-size", str(args.batch_size)]
+    if args.profile_cache:
+        argv += ["--profile-cache", args.profile_cache]
+    if args.skip_network:
+        argv += ["--skip-network"]
+    return refresh.main(argv)
+
+
+# ── pipeline subcommands ────────────────────────────────────────
+
+def cmd_pipeline_merge(args):
+    from lnx.pipeline import merge
+    from pathlib import Path
+    merged_path, n = merge.merge_phase(phase=args.phase, output=Path(args.output))
+    print(f"merged {n} records -> {merged_path}")
+    return 0
+
+
+def cmd_pipeline_score(args):
+    from lnx import refresh
+    from pathlib import Path
+    refresh.phase5_score_and_report(output=Path(args.output))
+    return 0
+
+
+def cmd_pipeline_report(args):
+    """Re-run report generation from existing merged datasets."""
+    from lnx.pipeline import report
+    from pathlib import Path
+    out = Path(args.output)
+    opps = json.loads((out / "phase2_merged.json").read_text()) if (out / "phase2_merged.json").exists() else []
+    companies = json.loads((out / "phase4_merged.json").read_text()) if (out / "phase4_merged.json").exists() else []
+    contacts = json.loads((out / "phase3_merged.json").read_text()) if (out / "phase3_merged.json").exists() else []
+    paths = report.write_all(opportunities=opps, companies=companies, contacts=contacts, output=out)
+    for k, v in paths.items():
+        print(f"  {k}: {v}")
+    return 0
+
+
+def cmd_pipeline_batch(args):
+    """Re-prepare per-batch prompts for a given phase from merged inputs."""
+    from lnx.pipeline import batch as batch_mod
+    from pathlib import Path
+    out = Path(args.output)
+    if args.phase == 2:
+        items = json.loads((out / "conversations.json").read_text())
+        template = "classify_opportunities"
+    elif args.phase == 3:
+        cache_path = Path(args.profile_cache) if args.profile_cache else (out / "profile_cache.json")
+        items = json.loads(cache_path.read_text())
+        if isinstance(items, dict):
+            items = list(items.values())
+        template = "classify_connections"
+    elif args.phase == 4:
+        items = json.loads((out / "phase2_merged.json").read_text())
+        template = "research_companies"
+    else:
+        print(f"phase {args.phase} not batchable", file=sys.stderr)
+        return 2
+    prompts = batch_mod.write_batches(
+        items=items, phase=args.phase, template=template,
+        output=out, batch_size=args.batch_size,
     )
-    return 1
+    print(f"wrote {len(prompts)} prompts under {out}/phase{args.phase}/")
+    return 0
 
 
 # ── version ──────────────────────────────────────────────────────
@@ -295,12 +360,39 @@ def build_parser() -> argparse.ArgumentParser:
     b.set_defaults(func=cmd_browser)
 
     # refresh
-    r = sub.add_parser("refresh", help="run the full pipeline (placeholder)")
+    r = sub.add_parser("refresh", help="run the full pipeline (extract → classify → research → score → report)")
     r.add_argument("--phase", help="comma-separated phases to run, e.g. 1,2,3")
     r.add_argument("--since", help="incremental cutoff (YYYY-MM-DD)")
-    r.add_argument("--output", default=".", help="output directory")
+    r.add_argument("--output", default="./lnx-data", help="output directory")
+    r.add_argument("--batch-size", type=int, default=50)
+    r.add_argument("--profile-cache", default=None, help="path to profile_cache.json")
     r.add_argument("--no-enrich", action="store_true", help="skip Phase 4 web research")
+    r.add_argument("--skip-network", action="store_true", help="skip network fetch in Phase 1")
     r.set_defaults(func=cmd_refresh)
+
+    # pipeline (granular operations)
+    pi = sub.add_parser("pipeline", help="granular pipeline operations (merge, score, report, batch)")
+    pi_sub = pi.add_subparsers(dest="pipeline_cmd", required=True)
+
+    pim = pi_sub.add_parser("merge", help="merge per-batch agent outputs into phaseN_merged.json")
+    pim.add_argument("phase", type=int)
+    pim.add_argument("--output", default="./lnx-data")
+    pim.set_defaults(func=cmd_pipeline_merge)
+
+    pis = pi_sub.add_parser("score", help="run phase 5 (score + report) from merged datasets")
+    pis.add_argument("--output", default="./lnx-data")
+    pis.set_defaults(func=cmd_pipeline_score)
+
+    pir = pi_sub.add_parser("report", help="re-generate Markdown reports from merged datasets")
+    pir.add_argument("--output", default="./lnx-data")
+    pir.set_defaults(func=cmd_pipeline_report)
+
+    pib = pi_sub.add_parser("batch", help="prepare per-batch prompts for a phase")
+    pib.add_argument("phase", type=int, choices=[2, 3, 4])
+    pib.add_argument("--output", default="./lnx-data")
+    pib.add_argument("--batch-size", type=int, default=50)
+    pib.add_argument("--profile-cache", default=None)
+    pib.set_defaults(func=cmd_pipeline_batch)
 
     # version
     v = sub.add_parser("version", help="print version")

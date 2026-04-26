@@ -62,8 +62,7 @@ pip-wheel-metadata/
 .coverage
 htmlcov/
 
-# uv lockfile (we do commit this)
-# uv.lock — kept in repo for reproducibility
+# uv.lock IS committed — kept in repo for reproducible builds + CI cache invalidation
 
 # uv venv
 .venv/

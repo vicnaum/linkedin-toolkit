@@ -272,6 +272,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="lnx",
         description="LinkedIn Toolkit — Voyager API client + pipeline + skill",
     )
+    p.add_argument("--version", "-V", action="version", version=f"lnx {__version__}")
     p.set_defaults(func=lambda _a: (p.print_help() or 0))
     sub = p.add_subparsers(dest="cmd")
 
